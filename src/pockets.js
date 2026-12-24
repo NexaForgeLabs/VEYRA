@@ -82,6 +82,7 @@ export function certificateReady(pocket) {
 export const POCKET_TEMPLATES = [
   { name: "🏠 Rent", kind: "goal", target: 500 },
   { name: "🎓 School fees", kind: "goal", target: 300 },
+  { name: "📶 Data", kind: "goal", target: 100 },
   { name: "🏪 Business stock", kind: "goal", target: 400 },
   { name: "🆘 Emergency", kind: "goal", target: 200 },
   { name: "👩 Family allowance", kind: "allowance", target: 50 },

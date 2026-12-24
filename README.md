@@ -30,7 +30,7 @@ contract, not by willpower.
 - Allowance pockets: fund a recipient with a per-period cap they can draw against
 - Live testnet demo: Horizon balance + USDC trustline check, Friendbot funding
 - Round-up savings, federation (`name*domain`) resolution, SEP-24 off-ramp preview
-- Plain-language savings layer: pocket templates (rent/school/business/emergency),
+- Plain-language savings layer: pocket templates (rent/school/data/business/emergency),
   weekly save helper with streak, add-only family support links, 24-hour
   cancelable emergency unlock, downloadable goal certificates
 - Contacts (send to people, fee shown before confirm), SEP-7 receive links,

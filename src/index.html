@@ -1007,7 +1007,7 @@ function bindGlow(){document.querySelectorAll('.card').forEach(c=>{if(c.dataset.
   c.style.setProperty('--my',((e.clientY-r.top)/r.height*100)+'%')})})}
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.1});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
-const TEMPLATES=[['Rent','goal',500],['School fees','goal',300],['Business stock','goal',400],['Emergency','goal',200],['Family allowance','allowance',50]];
+const TEMPLATES=[['Rent','goal',500],['School fees','goal',300],['Data','goal',100],['Business stock','goal',400],['Emergency','goal',200],['Family allowance','allowance',50]];
 $('templates').innerHTML=TEMPLATES.map((t,i)=>`<button class="ghost" onclick="useTemplate(${i})">${t[0]} · ${t[2]} USDC</button>`).join('');
 function useTemplate(i){const t=TEMPLATES[i];pockets.push({name:t[0],kind:t[1],target:t[2],balance:0,drawn:0});
  log(t[1],'Template pocket created',t[0],'+0.00');save();toast(t[0]+' pocket created')}
