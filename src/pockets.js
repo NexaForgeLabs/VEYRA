@@ -121,10 +121,16 @@ export function swapPreview({ amountIn, rate, slippageBps = 50, feeBps = 30 }) {
   return { amountOut: out, fee, minReceived: out * (1 - slippageBps / 10000), priceImpactBps: feeBps };
 }
 
-// --- Veil-inspired: verified asset classification ---
-export const VERIFIED_ISSUERS = { USDC: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" };
-export function classifyAsset(code, issuer) {
-  if (code === "XLM") return "native";
-  if (VERIFIED_ISSUERS[code] === issuer) return "verified";
-  return VERIFIED_ISSUERS[code] ? "unverified-lookalike" : "unlisted";
-}
+// --- Veil-inspired: verified asset classification & search ---
+export {
+  VERIFIED_ISSUERS,
+  VERIFIED_ASSETS,
+  USDC_TESTNET_ISSUER,
+  USDC_MAINNET_ISSUER,
+  normalizeHomoglyphs,
+  isUsdcLookalikeCode,
+  parseAssetQuery,
+  inspectAsset,
+  classifyAsset,
+  searchVerifiedAssets,
+} from "./assets.js";

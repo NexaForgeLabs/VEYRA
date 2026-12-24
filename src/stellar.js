@@ -1,7 +1,8 @@
 // Stellar testnet helpers (Horizon + federation). No keys, no signing here.
+import { inspectAsset, USDC_TESTNET_ISSUER } from "./assets.js";
 export const HORIZON = "https://horizon-testnet.stellar.org";
 export const FRIENDBOT = "https://friendbot.stellar.org";
-export const USDC_TESTNET = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+export const USDC_TESTNET = { code: "USDC", issuer: USDC_TESTNET_ISSUER };
 
 export function isValidPublicKey(k) { return typeof k === "string" && /^G[A-Z2-7]{55}$/.test(k); }
 export function parseFederationAddress(addr) {
@@ -20,6 +21,18 @@ export function trustlineStatus(account, asset = USDC_TESTNET) {
   const xlm = balances.find(b => b.asset_type === "native");
   return { xlm: xlm?.balance ?? "0", asset: line?.balance ?? null, hasTrustline: Boolean(line),
     authorized: line ? line.is_authorized !== false : false, limit: line?.limit ?? null };
+}
+export function scanAccountAssets(account, { network = "testnet" } = {}) {
+  const balances = account?.balances ?? [];
+  const assets = balances.map(b => {
+    const isNative = b.asset_type === "native";
+    const verdict = isNative
+      ? inspectAsset("XLM", null, { network })
+      : inspectAsset(b.asset_code, b.asset_issuer, { network });
+    return { ...verdict, balance: b.balance ?? "0", limit: b.limit ?? null };
+  });
+  const warnings = assets.filter(a => a.status === "unverified-lookalike").map(a => a.warning);
+  return { assets, warnings, hasFakeUsdc: assets.some(a => a.isFakeUsdc) };
 }
 export async function fetchAccount(pub, fetchFn = fetch) {
   if (!isValidPublicKey(pub)) throw new Error("invalid Stellar public key");
