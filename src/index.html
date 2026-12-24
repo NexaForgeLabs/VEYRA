@@ -832,9 +832,13 @@ body.light .dangle{background:rgba(255,255,255,.96)}
 <div class="card reveal"><h2>Inactivity lock</h2><p class="muted">Wallet locks itself when idle, like a banking app. Unlock to continue.</p>
 <select id="lockMins"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option></select>
 <button onclick="lockNow()">Lock now</button><div id="lockOut" class="muted"></div></div>
-<div class="card reveal"><h2>Verified assets</h2><p class="muted">Fake USDC is real. VEYRA checks the issuer, not just the code, and flags lookalikes.</p>
-<input id="assetCode" value="USDC"><input id="assetIssuer" placeholder="Issuer G…">
-<button onclick="assetCheck()">Check asset</button><div id="assetOut" class="muted"></div></div>
+<div class="card reveal"><h2>Verified assets</h2><p class="muted">Fake USDC is real. Search verified Stellar assets or paste any code + issuer to detect lookalikes and vanity-issuer spoofs.</p>
+<input id="assetSearch" placeholder="Search code, domain, issuer, or CODE:G…" autocomplete="off" spellcheck="false" oninput="assetSearchRender()">
+<div id="assetList" class="muted" style="margin:6px 0 10px"></div>
+<input id="assetCode" value="USDC" placeholder="Asset code (e.g. USDC)"><input id="assetIssuer" placeholder="Issuer G… (leave blank for native XLM)" autocomplete="off" spellcheck="false">
+<button onclick="assetCheck()">Check asset</button><button class="ghost" onclick="assetPreset('testnet-usdc')">Verified Testnet USDC</button><button class="ghost" onclick="assetPreset('fake-usdc')">Test fake USDC</button>
+<div id="assetWarn" role="alert" style="display:none;margin-top:10px;padding:12px 14px;border-radius:13px;border:1px solid rgba(215,124,117,.55);background:rgba(215,124,117,.12);color:#f7c5c0;font-size:13.5px;line-height:1.55"></div>
+<div id="assetOut" class="muted" style="margin-top:8px"></div></div>
 </section>
 <div class="sect reveal"><div><span class="kick">08 · Honest notes</span><h2>Enforced vs <span>not yet</span></h2></div></div>
 <section class="honest">
@@ -983,9 +987,10 @@ async function checkAccount(){const k=$('pub').value.trim();if(!validG(k))return
  try{const r=await fetch('https://horizon-testnet.stellar.org/accounts/'+k);
   if(r.status===404){$('acct').textContent='Not funded yet — tap Friendbot fund.';$('trust').textContent='Account not funded yet.';return}
   const a=await r.json(),xlm=a.balances.find(b=>b.asset_type==='native'),
-  usdc=a.balances.find(b=>b.asset_code==='USDC'&&b.asset_issuer==='GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5');
+  usdc=a.balances.find(b=>b.asset_code==='USDC'&&b.asset_issuer==='GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'),
+  fakes=a.balances.filter(b=>b.asset_type!=='native'&&veyraInspectAsset(b.asset_code,b.asset_issuer).isFakeUsdc);
   $('acct').innerHTML=`XLM: <b>${esc(xlm?xlm.balance:'0')}</b><br>USDC: <b>${esc(usdc?usdc.balance:'no trustline')}</b>`;
-  $('trust').textContent=usdc?`USDC trustline active · limit ${usdc.limit}`:'No USDC trustline yet.';
+  $('trust').innerHTML=(usdc?`USDC trustline active · limit ${esc(usdc.limit)}`:'No verified Testnet USDC trustline yet.')+(fakes.length?`<br><b style="color:var(--err)">Fake-USDC warning: ${fakes.length} unverified USDC lookalike trustline(s) detected on this account.</b>`:'');
   toast('Account checked on Horizon')}catch(e){$('acct').textContent='Horizon unreachable: '+e.message}}
 async function fund(){const k=$('pub').value.trim();if(!validG(k))return toast('Invalid G… public key');
  try{const r=await fetch('https://friendbot.stellar.org/?addr='+encodeURIComponent(k));
@@ -1080,9 +1085,38 @@ function recStart(){recovery={guardian:$('guardian').value||'Guardian',readyAt:D
 function recCancel(){recovery=null;localStorage.removeItem('lv-recovery');recRender();toast('Recovery cancelled')}
 function swapQuote(){const amt=+$('swapAmt').value||0,rate=+$('swapRate').value||0,gross=amt*rate,fee=gross*0.003,out=gross-fee,min=out*0.995;
  $('swapOut').textContent=`${amt} XLM → ${out.toFixed(2)} USDC · fee ${fee.toFixed(4)} · minimum received ${min.toFixed(2)} USDC (0.5% slippage)`}
-function assetCheck(){const code=$('assetCode').value.trim().toUpperCase(),iss=$('assetIssuer').value.trim();
- const verified={USDC:'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'};
- $('assetOut').textContent=code==='XLM'?'Native XLM — verified.':verified[code]===iss?code+' verified issuer.':verified[code]?'Warning: '+code+' lookalike — issuer does not match the verified one.':code+' unlisted issuer — check before trusting.'}
+const VERIFIED_ASSETS_UI=[
+ {code:'XLM',name:'Stellar Lumens',issuer:null,domain:'stellar.org',network:'testnet'},
+ {code:'USDC',name:'USD Coin (Circle Testnet)',issuer:'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',domain:'circle.com',network:'testnet'},
+ {code:'EURC',name:'Euro Coin (Circle Testnet)',issuer:'GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO',domain:'circle.com',network:'testnet'},
+ {code:'USDC',name:'USD Coin (Circle Mainnet Ref)',issuer:'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',domain:'centre.io',network:'mainnet'}];
+function veyraNormCode(s){return String(s||'').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/[\u0405\u0455]/g,'S').replace(/[\u0421\u0441\u03F9]/g,'C').replace(/[\u039F\u041E\u043E]/g,'O')}
+function veyraSafeIss(s){const t=String(s||'').trim();return /^S[A-Z2-7]{55}$/i.test(t)?'[redacted-secret-key]':t.replace(/S[A-Z2-7]{55}/gi,'S…[redacted]')}
+function veyraUsdcLike(raw){const a=veyraNormCode(raw).trim().toUpperCase(),st=a.replace(/[^A-Z0-9]/g,'');
+ return ['USDC','USCD','UDSC','USDCC','UUSDC','TUSDC','XUSDC','FUSDC','SUSDC','WUSDC','USDCX','USDCT','USDCE','USDC0','USDC1','USDC2'].includes(st)||/^USDC\d+$/.test(st)||/^[A-Z]USDC$/.test(st)}
+function veyraInspectAsset(rawCode,rawIss){const orig=String(rawCode||'').trim(),code=veyraNormCode(orig).toUpperCase(),iss=veyraSafeIss(rawIss),up=iss.toUpperCase(),uni=orig.toUpperCase()!==code;
+ if(code==='XLM'&&!uni&&(!iss||iss.toLowerCase()==='native'))return{status:'native',isFakeUsdc:false,msg:'Native XLM (stellar.org) — verified native asset, no issuer required.'};
+ const hit=!uni&&VERIFIED_ASSETS_UI.find(a=>a.issuer&&a.code===code&&a.issuer===up);
+ if(hit)return{status:'verified',isFakeUsdc:false,msg:`${hit.code} verified — ${hit.name} (${hit.domain}, ${hit.network}).`};
+ const same=VERIFIED_ASSETS_UI.filter(a=>a.issuer&&a.code===code),fakeUsdc=veyraUsdcLike(orig);
+ if(fakeUsdc||same.length||(code==='XLM'&&(uni||iss))){
+  const vanity=Boolean(up.length>=8&&same.some(a=>a.issuer!==up&&(up.startsWith(a.issuer.slice(0,4))||up.endsWith(a.issuer.slice(-4)))));
+  return{status:'unverified-lookalike',isFakeUsdc:fakeUsdc,warn:fakeUsdc?`Fake-USDC warning: "${orig||'USDC'}" (${iss||'missing issuer'}) does not match verified Testnet USDC issuer GBBD47…LFLA5${vanity?' — vanity prefix/suffix spoof detected':''}. Do not trust or deposit.`:`Warning: "${orig}" (${iss||'missing issuer'}) does not match the verified ${code} issuer.`};
+ }
+ return{status:'unlisted',isFakeUsdc:false,msg:`${orig||'Asset'} unlisted issuer — verify domain and StellarExpert history before trusting.`}}
+function assetPick(i){const a=VERIFIED_ASSETS_UI[i];if(!a)return;$('assetCode').value=a.code;$('assetIssuer').value=a.issuer||'';assetCheck()}
+function assetPreset(kind){if(kind==='testnet-usdc'){$('assetCode').value='USDC';$('assetIssuer').value='GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'}
+ else{$('assetCode').value='USDC';$('assetIssuer').value='GBBD47FAKEISSUER0000000000000000000000000000000000LFLA5'}assetCheck()}
+function assetSearchRender(){const q=veyraSafeIss($('assetSearch')?.value||''),pair=/^([^\s:]+)\s*[:/]\s*(\S+)$/.exec(q);
+ if(pair){$('assetCode').value=pair[1];$('assetIssuer').value=pair[2];assetCheck()}
+ const n=veyraNormCode(pair?pair[1]:q).trim().toLowerCase();
+ const list=VERIFIED_ASSETS_UI.filter(a=>!n||a.code.toLowerCase().includes(n)||a.name.toLowerCase().includes(n)||a.domain.toLowerCase().includes(n)||(a.issuer&&a.issuer.toLowerCase().includes(n))||(veyraUsdcLike(n)&&a.code==='USDC'));
+ if($('assetList'))$('assetList').innerHTML=list.length?list.map(a=>{const idx=VERIFIED_ASSETS_UI.indexOf(a);
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span><b>${esc(a.code)}</b> · ${esc(a.name)} <small class="mono" style="color:var(--ok)">[${esc(a.network)}]</small><br><small class="mono">${a.issuer?esc(a.issuer.slice(0,6)+'…'+a.issuer.slice(-6)):'native'} · ${esc(a.domain)}</small></span><button class="ghost" style="padding:6px 12px;font-size:12px" onclick="assetPick(${idx})">Select</button></div>`}).join(''):'No verified assets match this search — treat unknown issuers with caution.'}
+function assetCheck(){const v=veyraInspectAsset($('assetCode').value,$('assetIssuer').value),w=$('assetWarn'),o=$('assetOut');
+ if(v.status==='unverified-lookalike'){w.style.display='block';w.textContent=v.warn;o.textContent='Status: unverified lookalike — blocked from verified badge.'}
+ else{w.style.display='none';w.textContent='';o.textContent=v.msg}}
+assetSearchRender();
 let lockTimer;function armLock(){clearTimeout(lockTimer);lockTimer=setTimeout(lockNow,(+$('lockMins').value||5)*60000)}
 function lockNow(){let o=document.getElementById('lockOverlay');if(!o){o=document.createElement('div');o.id='lockOverlay';o.style.cssText='position:fixed;inset:0;background:rgba(3,5,10,.96);z-index:99;display:grid;place-items:center;text-align:center;padding:24px';o.innerHTML='<div><h2>VEYRA locked</h2><p class="muted">Idle lock. Your pockets stay locked either way.</p><button onclick="unlockWallet()">Unlock</button></div>';document.body.appendChild(o)}o.style.display='grid'}
 function unlockWallet(){document.getElementById('lockOverlay').style.display='none';armLock();toast('Unlocked')}
