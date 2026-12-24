@@ -52,6 +52,15 @@ test("certificate only when goal target met; templates exist", () => {
   assert.ok(POCKET_TEMPLATES.length >= 4);
 });
 
+test("goal templates include rent, school fees, data and emergency", () => {
+  const goalNames = POCKET_TEMPLATES
+    .filter((template) => template.kind === "goal")
+    .map((template) => template.name.toLowerCase());
+  for (const expected of ["rent", "school fees", "data", "emergency"]) {
+    assert.ok(goalNames.some((name) => name.includes(expected)), `missing ${expected} goal template`);
+  }
+});
+
 import { createSessionKey, sessionKeySpend, revokeSessionKey, initiateRecovery, cancelRecovery, recoveryReady, swapPreview, classifyAsset } from "./pockets.js";
 test("session key caps, expires, revokes", () => {
   const k = createSessionKey({ id: "s1", label: "Auto-save", cap: 100n, expiresAt: 1000 });
