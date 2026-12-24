@@ -55,6 +55,8 @@ export function roundUpSaving(amountStroops, unitStroops = STROOPS) {
   return remainder === 0n ? 0n : unit - remainder;
 }
 
+export { rankGoalTargets, computeSweepableSources, suggestSweep, applySweep } from "./sweep.js";
+
 // --- Save helper: weekly amount needed to hit a goal by a date ---
 export function weeklyNeeded(pocket, targetDateSeconds, nowSeconds) {
   const remaining = pocket.target > pocket.balance ? pocket.target - pocket.balance : 0n;

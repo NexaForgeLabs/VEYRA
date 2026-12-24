@@ -754,6 +754,11 @@ body.light .dangle{background:rgba(255,255,255,.96)}
 <div class="card reveal"><h2>Round-up savings</h2><p class="muted">Spend 12.30, save the 0.70 difference into your first pocket. Small-small, automatically.</p>
 <input id="spend" type="number" step="0.01" min="0" value="12.30">
 <button onclick="roundup()">Round up</button><div id="round" class="amt"></div></div>
+<div class="card reveal"><h2>Spend-and-save sweep</h2><p class="muted">Suggests a safe sweep from recent spends and free-spend surplus above your 20 USDC cushion into open goals.</p>
+<input id="sweepSpends" placeholder="Recent spends — e.g. 12.30, 18.25" value="12.30, 18.25">
+<input id="sweepBuffer" type="number" min="0" step="1" value="20" aria-label="Safety buffer USDC">
+<button onclick="previewSweep()">Suggest sweep</button><button class="ghost" onclick="applySweepUi()">Apply sweep</button>
+<div id="sweepOut" class="muted">Tap Suggest sweep to preview allocation.</div></div>
 <div class="card reveal"><h2>Federation lookup</h2><p class="muted">Resolve a human address like <b>tee*example.com</b> to a Stellar account.</p>
 <input id="fed" placeholder="name*domain.tld" autocomplete="off" spellcheck="false">
 <button onclick="fedLookup()">Resolve</button><div id="fedout" class="muted mono" style="overflow-wrap:anywhere;font-size:12.5px"></div></div>
@@ -977,6 +982,20 @@ function addPocket(){const n=cleanName($('pname').value);if(!$('pname').value.tr
 function roundup(){const v=Math.max(0,+$('spend').value||0),r=Math.round((Math.ceil(v)-v)*100)/100;
  $('round').textContent=r.toFixed(2)+' USDC saved';
  if(r>0&&pockets[0]){pockets[0].balance+=r;log('round','Round-up saved',`Spend ${v.toFixed(2)} into ${pockets[0].name}`,'+'+r.toFixed(2));save()}}
+let pendingSweep=null;
+function calcSweep(){const buf=Math.max(0,+$('sweepBuffer').value||0),sp=($('sweepSpends').value||'').split(',').map(x=>+x.trim()).filter(x=>x>0);
+ const goals=pockets.map((p,i)=>({p,i})).filter(x=>x.p.kind==='goal'&&x.p.target>x.p.balance).sort((a,b)=>(b.p.balance/b.p.target)-(a.p.balance/a.p.target));
+ const src=pockets.find(p=>p.kind==='free'&&p.balance>buf);if(!goals.length||!src)return{ok:false,msg:!goals.length?'All goal targets already met.':'No free-spend surplus above '+buf.toFixed(2)+' USDC buffer.'};
+ const ex=src.balance-buf,ru=Math.min(ex,sp.reduce((a,v)=>a+(Math.ceil(v)-v),0)),cap=Math.max(ru,ex*0.5),need=goals.reduce((a,g)=>a+(g.p.target-g.p.balance),0);
+ let rem=Math.round(Math.min(cap,need)*100)/100;if(rem<0.1)return{ok:false,msg:'Suggested sweep is below 0.10 USDC minimum.'};
+ const alloc=[];for(const g of goals){if(rem<=0)break;const take=Math.min(rem,Math.round((g.p.target-g.p.balance)*100)/100);alloc.push({i:g.i,name:g.p.name,amt:take});rem=Math.round((rem-take)*100)/100}
+ return{ok:true,src,total:alloc.reduce((a,x)=>a+x.amt,0),roundUp:Math.min(ru,alloc.reduce((a,x)=>a+x.amt,0)),alloc,buf}}
+function previewSweep(){const s=calcSweep();pendingSweep=s.ok?s:null;
+ $('sweepOut').innerHTML=s.ok?`Sweep <b>${s.total.toFixed(2)} USDC</b> from ${esc(s.src.name)} (round-ups ${s.roundUp.toFixed(2)} + safe surplus, keeping ${s.buf.toFixed(2)} buffer) → `+s.alloc.map(a=>`<b>${esc(a.name)} +${a.amt.toFixed(2)}</b>`).join(', '):esc(s.msg)}
+function applySweepUi(){const s=pendingSweep||calcSweep();if(!s.ok){$('sweepOut').textContent=s.msg;return toast(s.msg)}
+ s.src.balance=Math.round((s.src.balance-s.total)*100)/100;s.alloc.forEach(a=>{pockets[a.i].balance=Math.round((pockets[a.i].balance+a.amt)*100)/100});
+ log('round','Spend-and-save sweep',s.alloc.map(a=>`${a.name} +${a.amt.toFixed(2)}`).join(', '),'+'+s.total.toFixed(2));
+ pendingSweep=null;save();$('sweepOut').textContent=`Swept ${s.total.toFixed(2)} USDC into ${s.alloc.length} goal pocket(s).`;toast(`Swept ${s.total.toFixed(2)} USDC into goals`)}
 const validG=k=>/^G[A-Z2-7]{55}$/.test(k);
 async function checkAccount(){const k=$('pub').value.trim();if(!validG(k))return toast('Invalid G… public key');
  $('acct').textContent='Checking Horizon testnet…';
@@ -1119,7 +1138,7 @@ pageEls.dashboard.appendChild(quick);
 /* pockets: list + create + round-up + templates/helper + emergency/certificate */
 move(pairs[1][0],'pockets');move(pairs[1][1],'pockets');
 const toolsGrid=document.createElement('section');toolsGrid.className='grid';pageEls.pockets.appendChild(toolsGrid);
-toolsGrid.appendChild(byHead(pairs[2],'Create pocket'));toolsGrid.appendChild(byHead(pairs[2],'Round-up savings'));
+toolsGrid.appendChild(byHead(pairs[2],'Create pocket'));toolsGrid.appendChild(byHead(pairs[2],'Round-up savings'));toolsGrid.appendChild(byHead(pairs[2],'Spend-and-save sweep'));
 move(pairs[3][0],'pockets');
 const tplGrid=document.createElement('section');tplGrid.className='grid';pageEls.pockets.appendChild(tplGrid);
 tplGrid.appendChild(byHead(pairs[3],'Start from a template'));tplGrid.appendChild(byHead(pairs[3],'Save helper'));
