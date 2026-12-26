@@ -32,7 +32,7 @@ contract, not by willpower.
 - Round-up savings, federation (`name*domain`) resolution, SEP-24 off-ramp preview
 - Plain-language savings layer: pocket templates (rent/school/business/emergency),
   weekly save helper with streak, add-only family support links, 24-hour
-  cancelable emergency unlock, downloadable goal certificates
+  cancelable emergency unlock, downloadable goal certificates, pocket statement CSV export
 - Contacts (send to people, fee shown before confirm), SEP-7 receive links,
   real device passkey create/sign (WebAuthn), session keys with cap/expiry/revoke,
   guardian recovery with 3-day cancelable timelock, inactivity lock, swap preview

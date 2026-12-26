@@ -910,7 +910,7 @@ let activity=JSON.parse(localStorage.getItem('lv-activity')||'null')||[
 activity.forEach(a=>{if(!ICONS[a.ic])a.ic='down';a.t=cleanName(a.t)});
 let filter='all',shownTotal=0;
 const COLORS=['#D9B75C','#B9974A','#77B995','#9DB4A6','#C9A86A','#8FA398'];
-function log(ic,t,s,v){activity.unshift({ic,t,s,v});activity=activity.slice(0,8);localStorage.setItem('lv-activity',JSON.stringify(activity))}
+function log(ic,t,s,v){activity.unshift({ic,t,s,v,at:Date.now()});activity=activity.slice(0,8);localStorage.setItem('lv-activity',JSON.stringify(activity))}
 function save(){localStorage.setItem('lv-pockets',JSON.stringify(pockets));render();syncSelects()}
 function countUp(el,to){const from=shownTotal,t0=performance.now();
  (function step(t){const k=Math.min(1,(t-t0)/850),e=1-Math.pow(1-k,3);el.textContent=(from+(to-from)*e).toFixed(2);if(k<1)requestAnimationFrame(step)})(t0);shownTotal=to}
@@ -1045,6 +1045,11 @@ function certificate(){const p=pockets[+$('certPocket').value];if(!p)return toas
  const txt=`VEYRA GOAL CERTIFICATE\nPocket: ${p.name}\nSaved: ${p.balance.toFixed(2)} USDC (target ${p.target})\nCompleted: ${new Date().toLocaleDateString()}\nStellar testnet demo · VEYRA`;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='veyra-certificate.txt';a.click();
  $('certOut').textContent='Certificate downloaded — proof you finished.'}
+async function exportStatement(i){const p=pockets[i];if(!p)return;
+ try{const { pocketStatementCsv, statementFilename } = await import('./statement.js');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pocketStatementCsv(p,activity)],{type:'text/csv;charset=utf-8'}));
+  a.download=statementFilename(p);a.click();toast('Statement CSV downloaded for '+p.name)}
+ catch(e){toast('Export failed: '+e.message)}}
 function addContact(){const n=$('cname').value.trim(),a=$('caddr').value.trim();if(!n||!a)return toast('Name and address required');
  const cs=JSON.parse(localStorage.getItem('lv-contacts')||'[]');cs.push({name:n,addr:a});
  localStorage.setItem('lv-contacts',JSON.stringify(cs));$('cname').value='';$('caddr').value='';syncSelects();toast('Contact saved')}
@@ -1306,6 +1311,7 @@ addEventListener('pointermove',e=>{const x=(e.clientX/innerWidth-.5),y=(e.client
     ${hist.length?hist.map(a=>`<div class="kv"><span>${esc(a.t)}</span><b>${esc(a.v)} USDC</b></div>`).join(''):'<p class="muted">No recorded activity for this pocket yet.</p>'}
     <div style="margin-top:20px"><button onclick="dep(${i});pocketDetail(${i})">Deposit 10</button>
     <button class="ghost" onclick="wd(${i});pocketDetail(${i})">Withdraw 10</button>
+    <button class="ghost" onclick="exportStatement(${i})">Export CSV</button>
     <button class="ghost" onclick="document.getElementById('pocketModal').classList.remove('open')">Close</button></div>`;
   modal.classList.add('open');};
  /* dashboard overview strip */
