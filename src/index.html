@@ -1036,7 +1036,7 @@ function supportLink(){const p=pockets[+$('supportPocket').value];if(!p)return t
 function copySupport(){if(!$('supportOut').value)supportLink();
  if(navigator.clipboard)navigator.clipboard.writeText($('supportOut').value);toast('Support link copied')}
 function emgState(){const p=pockets[+$('emgPocket').value];if(!p){$('emgOut').textContent='';return}
- $('emgOut').textContent=p.emergencyUnlockAt?('Emergency unlock opens '+new Date(p.emergencyUnlockAt).toLocaleString()+' — cancel anytime before then.'):'No emergency request running.'}
+ $('emgOut').textContent=!p.emergencyUnlockAt?'No emergency request running.':Date.now()>=p.emergencyUnlockAt?'Emergency unlock is open — this goal can be withdrawn.':'Emergency unlock opens '+new Date(p.emergencyUnlockAt).toLocaleString()+' — cancel anytime before then.'}
 function emgRequest(){const p=pockets[+$('emgPocket').value];if(!p)return toast('No goal pocket');
  p.emergencyUnlockAt=Date.now()+24*3600e3;save();emgState();toast('Requested — 24-hour wait started')}
 function emgCancel(){const p=pockets[+$('emgPocket').value];if(!p)return;p.emergencyUnlockAt=0;save();emgState();toast('Emergency unlock cancelled, pocket stays locked')}

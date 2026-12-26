@@ -6,7 +6,7 @@ export const STROOPS = 10_000_000n;
 export function createPocket({ id, name, kind = "goal", target = 0n, lockUntil = 0, capPerPeriod = 0n, periodSeconds = 0 }) {
   if (!id || !name) throw new Error("pocket id and name required");
   if (!["goal", "allowance", "free"].includes(kind)) throw new Error(`unknown pocket kind: ${kind}`);
-  return { id, name, kind, target: BigInt(target), lockUntil, capPerPeriod: BigInt(capPerPeriod), periodSeconds, balance: 0n, drawnThisPeriod: 0n, periodStart: 0 };
+  return { id, name, kind, target: BigInt(target), lockUntil, capPerPeriod: BigInt(capPerPeriod), periodSeconds, balance: 0n, drawnThisPeriod: 0n, periodStart: 0, emergencyUnlockAt: 0 };
 }
 
 export function deposit(pocket, amount) {
@@ -22,11 +22,14 @@ export function progress(pocket) {
   return Math.min(1, Math.max(0, ratio));
 }
 
+// The goal lock lifts only once a requested emergency unlock has aged 24 hours.
 export function canWithdraw(pocket, amount, nowSeconds) {
   amount = BigInt(amount);
   if (amount <= 0n || amount > pocket.balance) return { ok: false, reason: "insufficient" };
-  if (pocket.kind === "goal" && pocket.lockUntil > nowSeconds && pocket.balance < pocket.target)
+  if (pocket.kind === "goal" && pocket.lockUntil > nowSeconds && pocket.balance < pocket.target
+    && !emergencyUnlockReady(pocket, nowSeconds)) {
     return { ok: false, reason: "locked" };
+  }
   if (pocket.kind === "allowance" && pocket.capPerPeriod > 0n) {
     const periodElapsed = pocket.periodSeconds > 0 && nowSeconds - pocket.periodStart >= pocket.periodSeconds;
     const drawn = periodElapsed ? 0n : pocket.drawnThisPeriod;
@@ -66,6 +69,7 @@ export function weeklyNeeded(pocket, targetDateSeconds, nowSeconds) {
 // --- Emergency unlock: request, wait, cancel anytime during the wait ---
 export const EMERGENCY_WAIT_SECONDS = 24 * 3600;
 export function requestEmergencyUnlock(pocket, nowSeconds) {
+  if (pocket.kind !== "goal") throw new Error("emergency unlock only applies to goal pockets");
   pocket.emergencyUnlockAt = nowSeconds + EMERGENCY_WAIT_SECONDS;
   return pocket.emergencyUnlockAt;
 }

@@ -25,7 +25,7 @@ test("round-up saving", () => {
   assert.equal(roundUpSaving(20_000_000n), 0n);
 });
 
-import { weeklyNeeded, requestEmergencyUnlock, cancelEmergencyUnlock, emergencyUnlockReady, certificateReady, POCKET_TEMPLATES } from "./pockets.js";
+import { weeklyNeeded, EMERGENCY_WAIT_SECONDS, requestEmergencyUnlock, cancelEmergencyUnlock, emergencyUnlockReady, certificateReady, POCKET_TEMPLATES } from "./pockets.js";
 
 test("save helper spreads remaining over weeks, rounding up", () => {
   const p = createPocket({ id: "r", name: "Rent", target: 600n });
@@ -43,6 +43,43 @@ test("emergency unlock waits 24h and can be cancelled", () => {
   assert.equal(emergencyUnlockReady(p, 1000 + 24 * 3600), true);
   cancelEmergencyUnlock(p);
   assert.equal(emergencyUnlockReady(p, 1000 + 48 * 3600), false);
+});
+
+test("locked goal opens only after the 24h emergency wait", () => {
+  const p = createPocket({ id: "e2", name: "Emergency", target: 100n, lockUntil: 999999 });
+  deposit(p, 50n);
+  assert.equal(canWithdraw(p, 10n, 1000).reason, "locked");
+  requestEmergencyUnlock(p, 1000);
+  assert.equal(canWithdraw(p, 10n, 1000 + EMERGENCY_WAIT_SECONDS - 1).reason, "locked");
+  assert.equal(canWithdraw(p, 10n, 1000 + EMERGENCY_WAIT_SECONDS).ok, true);
+  assert.equal(withdraw(p, 10n, 1000 + EMERGENCY_WAIT_SECONDS).balance, 40n);
+  // The unlock stays open until the owner cancels it.
+  assert.equal(canWithdraw(p, 10n, 1000 + EMERGENCY_WAIT_SECONDS + 1).ok, true);
+  cancelEmergencyUnlock(p);
+  assert.equal(canWithdraw(p, 10n, 1000 + 4 * EMERGENCY_WAIT_SECONDS).reason, "locked");
+});
+
+test("cancelled emergency unlock keeps the goal locked", () => {
+  const p = createPocket({ id: "e3", name: "Emergency", target: 100n, lockUntil: 999999 });
+  deposit(p, 50n);
+  requestEmergencyUnlock(p, 1000);
+  cancelEmergencyUnlock(p);
+  assert.equal(canWithdraw(p, 10n, 1000 + 2 * EMERGENCY_WAIT_SECONDS).reason, "locked");
+  assert.throws(() => withdraw(p, 10n, 1000 + 2 * EMERGENCY_WAIT_SECONDS), /locked/);
+});
+
+test("emergency unlock is goal-only and unneeded once the target is met", () => {
+  const allowance = createPocket({ id: "a", name: "Mum", kind: "allowance", capPerPeriod: 30n, periodSeconds: 604800 });
+  deposit(allowance, 100n);
+  assert.throws(() => requestEmergencyUnlock(allowance, 0), /goal/);
+  assert.equal(canWithdraw(allowance, 30n, 0).ok, true);
+  const free = createPocket({ id: "f", name: "Free", kind: "free" });
+  deposit(free, 10n);
+  assert.throws(() => requestEmergencyUnlock(free, 0), /goal/);
+  assert.equal(canWithdraw(free, 10n, 0).ok, true);
+  const done = createPocket({ id: "g", name: "Done", target: 10n, lockUntil: 999999 });
+  deposit(done, 10n);
+  assert.equal(canWithdraw(done, 10n, 0).ok, true);
 });
 
 test("certificate only when goal target met; templates exist", () => {
