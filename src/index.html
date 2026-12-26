@@ -780,7 +780,14 @@ body.light .dangle{background:rgba(255,255,255,.96)}
 <div class="card reveal"><h2>Family support link</h2><p class="muted">Add-only: anyone with the link can top up a pocket, nobody can withdraw from it.</p>
 <select id="supportPocket"></select><button onclick="supportLink()">Create support link</button>
 <input id="supportOut" readonly placeholder="Your add-only link appears here">
-<button class="ghost" onclick="copySupport()">Copy link</button></div>
+<button class="ghost" onclick="copySupport()">Copy link</button>
+<h3 style="margin:20px 0 10px">SEP-7 wallet top-up</h3><p class="muted">A payment request any Stellar wallet can open or scan. The memo names the pocket, so the top-up is credited there. Testnet USDC only.</p>
+<input id="supportAddr" placeholder="Your G… address" autocomplete="off" spellcheck="false">
+<input id="supportAmt" type="number" min="0" placeholder="Amount in USDC — optional">
+<button onclick="supportSep7()">Create top-up link + QR</button>
+<input id="supportSep7Out" readonly placeholder="web+stellar:pay?…" aria-label="SEP-7 pocket top-up link">
+<button class="ghost" onclick="copySupportSep7()">Copy top-up link</button>
+<div id="supportQr"></div></div>
 <div class="card reveal"><h2>Emergency unlock</h2><p class="muted">Locked goal, real emergency: request now, it opens after a 24-hour wait. Cancel anytime — pressure-proof by design.</p>
 <select id="emgPocket"></select>
 <button onclick="emgRequest()">Request emergency unlock</button><button class="ghost" onclick="emgCancel()">Cancel request</button>
@@ -1035,6 +1042,18 @@ function supportLink(){const p=pockets[+$('supportPocket').value];if(!p)return t
  toast('Add-only support link ready')}
 function copySupport(){if(!$('supportOut').value)supportLink();
  if(navigator.clipboard)navigator.clipboard.writeText($('supportOut').value);toast('Support link copied')}
+// SEP-7 pocket top-up: same shape as pocketTopUpUri() in stellar.js; the memo names the pocket.
+function supportSep7(){const p=pockets[+$('supportPocket').value];if(!p)return toast('No pocket selected');
+ const a=$('supportAddr').value.trim();if(!validG(a))return toast('Enter a valid G… address');
+ const amt=+$('supportAmt').value||0;if(amt<0)return toast('Amount must be positive');
+ const memo=p.name.trim();if(new TextEncoder().encode(memo).length>28)return toast('Pocket name is longer than a 28-byte Stellar memo — shorten the name');
+ let uri=`web+stellar:pay?destination=${a}`;if(amt>0)uri+=`&amount=${amt}`;
+ uri+=`&asset_code=USDC&asset_issuer=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5&memo=${encodeURIComponent(memo)}&memo_type=text`;
+ $('supportSep7Out').value=uri;
+ $('supportQr').innerHTML=`<div class="qrbox"><img alt="QR code for the ${esc(memo)} pocket top-up link" loading="lazy" src="https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=8&data=${encodeURIComponent(uri)}"></div><p class="muted mono" style="overflow-wrap:anywhere;font-size:11.5px">${esc(uri)}</p>`;
+ toast('SEP-7 top-up link ready for '+memo)}
+function copySupportSep7(){if(!$('supportSep7Out').value)return supportSep7();
+ if(navigator.clipboard)navigator.clipboard.writeText($('supportSep7Out').value);toast('Top-up link copied')}
 function emgState(){const p=pockets[+$('emgPocket').value];if(!p){$('emgOut').textContent='';return}
  $('emgOut').textContent=p.emergencyUnlockAt?('Emergency unlock opens '+new Date(p.emergencyUnlockAt).toLocaleString()+' — cancel anytime before then.'):'No emergency request running.'}
 function emgRequest(){const p=pockets[+$('emgPocket').value];if(!p)return toast('No goal pocket');
