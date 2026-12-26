@@ -796,8 +796,9 @@ body.light .dangle{background:rgba(255,255,255,.96)}
 <div class="card reveal"><h2>Contacts</h2><p class="muted">Save people by name — Mama, Landlord — instead of pasting addresses.</p>
 <input id="cname" placeholder="Name — e.g. Mama"><input id="caddr" placeholder="G… address or name*domain">
 <button onclick="addContact()">Save contact</button><div id="contacts" class="muted"></div></div>
-<div class="card reveal"><h2>Send preview</h2><p class="muted">Network fee shown upfront. Preview only on this testnet demo.</p>
-<select id="sendTo"></select><input id="sendAmt" type="number" min="0" value="50">
+<div class="card reveal"><h2>Send preview</h2><p class="muted">Network fee shown upfront. Checks pasted recipients for address-poisoning lookalikes before previewing.</p>
+<select id="sendTo"></select><input id="sendAddr" placeholder="Or paste recipient G… address" autocomplete="off" spellcheck="false"><input id="sendAmt" type="number" min="0" value="50">
+<div id="sendWarn" role="alert" style="display:none;margin:10px 0;padding:12px 14px;border-radius:13px;border:1px solid rgba(215,124,117,.55);background:rgba(215,124,117,.1);color:#f3c4c0;font-size:13px;line-height:1.55"></div>
 <button onclick="sendPreview()">Preview send</button><div id="sendOut" class="muted"></div></div>
 <div class="card reveal"><h2>Receive</h2><p class="muted">Share a SEP-7 payment request link, or copy your address. Receiving is the easy direction.</p>
 <input id="recvAddr" placeholder="Your G… address"><input id="recvAmt" type="number" min="0" value="25">
@@ -1046,10 +1047,55 @@ function certificate(){const p=pockets[+$('certPocket').value];if(!p)return toas
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='veyra-certificate.txt';a.click();
  $('certOut').textContent='Certificate downloaded — proof you finished.'}
 function addContact(){const n=$('cname').value.trim(),a=$('caddr').value.trim();if(!n||!a)return toast('Name and address required');
- const cs=JSON.parse(localStorage.getItem('lv-contacts')||'[]');cs.push({name:n,addr:a});
+ if(/^S[A-Z2-7]{55}$/.test(a))return toast('Never save a secret key (S…) as a contact');
+ const cs=JSON.parse(localStorage.getItem('lv-contacts')||'[]');
+ if(window.__veyraCheckPoisoning){
+  const check=window.__veyraCheckPoisoning(a,cs);
+  if(check.warning)toast('Warning: '+check.summary);
+ }
+ cs.push({name:n,addr:a});
  localStorage.setItem('lv-contacts',JSON.stringify(cs));$('cname').value='';$('caddr').value='';syncSelects();toast('Contact saved')}
-function sendPreview(){const to=$('sendTo').value,amt=Math.max(0,+$('sendAmt').value||0);
- $('sendOut').innerHTML=`To <b>${esc(to)}</b>: <b>${amt.toFixed(2)} USDC</b><br>Network fee shown upfront: <b>0.00001 XLM</b><br>Owner confirmation, then a public proof link. Preview only.`}
+function renderPoisonWarning(res){
+ const box=$('sendWarn');if(!box)return;
+ if(!res||!res.warning){box.style.display='none';box.innerHTML='';return;}
+ const m=res.matches&&res.matches[0];
+ const diffHtml=m?`<div class="mono" style="font-size:11.5px;margin-top:8px;overflow-wrap:anywhere">
+  <div>Pasted: <b>${esc(m.highlightedRecipient.prefix)}</b><span style="color:#fff;background:rgba(215,124,117,.35);padding:1px 3px;border-radius:4px">${esc(m.highlightedRecipient.middle)}</span><b>${esc(m.highlightedRecipient.suffix)}</b></div>
+  <div>Saved${m.label?' ('+esc(m.label)+')':''}: <b>${esc(m.highlightedKnown.prefix)}</b><span style="color:#b9f4da;background:rgba(119,185,149,.22);padding:1px 3px;border-radius:4px">${esc(m.highlightedKnown.middle)}</span><b>${esc(m.highlightedKnown.suffix)}</b></div>
+ </div>`:'';
+ const ackHtml=res.valid?`<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700;cursor:pointer"><input id="sendWarnAck" type="checkbox" style="width:auto;margin:0"> I verified every middle character of this address</label>`:'';
+ box.innerHTML=`<b>Address-poisoning warning (${esc(res.severity.toUpperCase())})</b><br>${esc(res.summary)}${diffHtml}${ackHtml}`;
+ box.style.display='block';
+}
+function checkSendAddress(){
+ const addrEl=$('sendAddr');if(!addrEl||!window.__veyraCheckPoisoning)return null;
+ const raw=addrEl.value.trim();
+ if(!raw){renderPoisonWarning(null);return null;}
+ const cs=JSON.parse(localStorage.getItem('lv-contacts')||'[]');
+ const recent=JSON.parse(localStorage.getItem('lv-recent-recipients')||'[]');
+ const res=window.__veyraCheckPoisoning(raw,cs.concat(recent));
+ renderPoisonWarning(res);
+ return res;
+}
+function sendPreview(){
+ const pasted=$('sendAddr')?$('sendAddr').value.trim():'';
+ const amt=Math.max(0,+$('sendAmt').value||0);
+ const asset=$('sendAsset')?$('sendAsset').value:'USDC';
+ if(pasted){
+  const check=checkSendAddress();
+  if(check&&!check.valid){$('sendOut').textContent=check.summary;return toast(check.summary);}
+  if(check&&check.warning&&!($('sendWarnAck')&&$('sendWarnAck').checked)){
+   $('sendOut').textContent='Blocked until you verify the middle characters and confirm the warning above.';
+   return toast('Address-poisoning warning — verify middle characters first');
+  }
+  const recent=JSON.parse(localStorage.getItem('lv-recent-recipients')||'[]');
+  if(!recent.includes(pasted)){recent.unshift(pasted);localStorage.setItem('lv-recent-recipients',JSON.stringify(recent.slice(0,20)));}
+  $('sendOut').innerHTML=`To <b class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(pasted)}</b>: <b>${amt.toFixed(2)} ${esc(asset)}</b><br>Network fee shown upfront: <b>0.00001 XLM</b><br>Owner confirmation, then a public proof link. Preview only.`;
+  return;
+ }
+ renderPoisonWarning(null);
+ const to=$('sendTo').value;
+ $('sendOut').innerHTML=`To <b>${esc(to)}</b>: <b>${amt.toFixed(2)} ${esc(asset)}</b><br>Network fee shown upfront: <b>0.00001 XLM</b><br>Owner confirmation, then a public proof link. Preview only.`}
 function receiveLink(){const a=$('recvAddr').value.trim();if(!validG(a))return toast('Enter a valid G… address');
  $('recvOut').value=`web+stellar:pay?destination=${a}&amount=${Math.max(0,+$('recvAmt').value||0)}&asset_code=USDC`;
  toast('Receive request link ready')}
@@ -1928,4 +1974,14 @@ addEventListener('pointermove',e=>{const x=(e.clientX/innerWidth-.5),y=(e.client
 })();
 </script>
 
+<script type="module">
+import { checkRecipientPoisoning } from "./addressPoisoning.js";
+window.__veyraCheckPoisoning = checkRecipientPoisoning;
+const sendAddrEl = document.getElementById("sendAddr");
+if (sendAddrEl) {
+  sendAddrEl.addEventListener("input", () => {
+    if (typeof window.checkSendAddress === "function") window.checkSendAddress();
+  });
+}
+</script>
 </body></html>

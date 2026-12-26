@@ -52,3 +52,11 @@ export function offRampDemoUrl({ anchor = "https://testanchor.stellar.org", asse
   u.searchParams.set("asset_code", asset); u.searchParams.set("amount", String(amount)); u.searchParams.set("demo", "1");
   return u.toString();
 }
+export {
+  DEFAULT_POISONING_OPTIONS,
+  commonPrefixLength,
+  commonSuffixLength,
+  hammingDistance,
+  splitAddressForDiff,
+  checkRecipientPoisoning,
+} from "./addressPoisoning.js";
