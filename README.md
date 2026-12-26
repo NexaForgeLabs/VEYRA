@@ -33,7 +33,8 @@ contract, not by willpower.
 - Plain-language savings layer: pocket templates (rent/school/business/emergency),
   weekly save helper with streak, add-only family support links, 24-hour
   cancelable emergency unlock, downloadable goal certificates
-- Contacts (send to people, fee shown before confirm), SEP-7 receive links,
+- Contacts (send to people, fee shown before confirm), SEP-7 receive and pocket
+  top-up links (memo-tagged, with QR codes),
   real device passkey create/sign (WebAuthn), session keys with cap/expiry/revoke,
   guardian recovery with 3-day cancelable timelock, inactivity lock, swap preview
   with minimum-received, verified-asset issuer checks (Veil-inspired, adapted;

@@ -52,3 +52,26 @@ export function offRampDemoUrl({ anchor = "https://testanchor.stellar.org", asse
   u.searchParams.set("asset_code", asset); u.searchParams.set("amount", String(amount)); u.searchParams.set("demo", "1");
   return u.toString();
 }
+// --- SEP-7: pocket top-up request (web+stellar:pay). The memo tags the payment with the
+// pocket id so the vault credits the right pocket. Stellar MEMO_TEXT is limited to 28 bytes. ---
+export const SEP7_MEMO_MAX_BYTES = 28;
+export function pocketTopUpUri({ destination, pocketId, amount = null, asset = USDC_TESTNET } = {}) {
+  if (!isValidPublicKey(destination)) throw new Error("invalid Stellar public key");
+  if (typeof pocketId !== "string" || !pocketId.trim()) throw new Error("pocket id required");
+  const memo = pocketId.trim();
+  if (new TextEncoder().encode(memo).length > SEP7_MEMO_MAX_BYTES) throw new Error(`pocket id exceeds ${SEP7_MEMO_MAX_BYTES}-byte memo limit`);
+  const code = String(asset?.code ?? "").toUpperCase();
+  if (!/^[A-Z0-9]{1,12}$/.test(code)) throw new Error("invalid asset code");
+  const native = code === "XLM";
+  if (!native && !isValidPublicKey(asset.issuer)) throw new Error("invalid asset issuer");
+  const params = [`destination=${destination}`];
+  if (amount != null) {
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) throw new Error("amount must be positive");
+    params.push(`amount=${value}`);
+  }
+  params.push(`asset_code=${code}`);
+  if (!native) params.push(`asset_issuer=${asset.issuer}`);
+  params.push(`memo=${encodeURIComponent(memo)}`, "memo_type=text");
+  return `web+stellar:pay?${params.join("&")}`;
+}
